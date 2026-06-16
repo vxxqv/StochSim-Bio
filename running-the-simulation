@@ -1,0 +1,11 @@
+Prerequisites and how to run the simulation
+___________________________________________
+
+To download all the required distrubutions type this in your IDE terminal:
+pip install numpy matplotlib
+- This installs NumPy and MatPlotLib which are required for the math equations and graphing
+
+To run the code type this into your IDE terminal:
+python _____.py 
+- ______ is the name of your file 
+- Make sure that your file ends in .py
