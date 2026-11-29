@@ -6,15 +6,31 @@ StochSim-Bio is a Python-based computational simulation project that examines ho
 
 ## Install and run
 
+Use Python 3.11 or newer.
+
 ```bash
-python -m pip install numpy matplotlib
+python -m pip install -r requirements.txt
 python Simulation.py
 ```
 
 ## Example output
 
-The program prints the mean count, variance, and Fano factor for each simulated species, then opens a plot of molecule counts over time. A new run samples a new trajectory, so your exact curves and statistics can differ. [View the saved example plot](Molecule%20Count.png).
+The program prints the time-weighted mean count, variance, and Fano factor for each simulated species. It then opens a step plot of the trajectory. Supply a seed and keep the same NumPy version to replay a trajectory. The CSV stores the initial state and each event's time and resulting molecule counts.
+
+```bash
+python Simulation.py --duration 15 --seed 42 --csv trajectory.csv --plot trajectory.png --no-show
+```
+
+[Saved example plot](Molecule%20Count.png) · [How the summary is calculated](docs/statistics.md)
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests include a third-order reaction, a zero-weight transition, repeated seeded exports, and an exact time-weighted example. CI covers Python 3.11 and 3.14 on Linux, macOS, and Windows.
 
 ## License
 
-The [MIT License](LICENSE) covers simulation code and its software documentation.
+The [MIT License](LICENSE) covers simulation code and its software documentation. [Private vulnerability reporting](SECURITY.md)
