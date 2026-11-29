@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use StochSim-Bio, cite the exact release."
+title: "StochSim-Bio"
+type: software
+version: "0.3.0"
+date-released: 2026-11-29
+doi: "10.5281/zenodo.24664868"
+license: MIT
+authors:
+  - family-names: Patni
+    given-names: Vivaan
+    orcid: "https://orcid.org/0009-0005-1859-5107"
+repository-code: "https://github.com/vxxqv/StochSim-Bio"
+url: "https://vxxqv.github.io/StochSim-Bio/"
