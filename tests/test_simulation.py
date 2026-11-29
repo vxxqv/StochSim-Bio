@@ -1,8 +1,12 @@
+import contextlib
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
 
-from Simulation import GillespieEngine, ModelParser, SimulationAnalyzer
+from Simulation import GillespieEngine, ModelParser, SimulationAnalyzer, main
 
 
 class ZeroDraw:
@@ -94,6 +98,24 @@ class SummaryTests(unittest.TestCase):
                          {"mean": 2, "variance": 0, "fano_factor": 0})
         with self.assertRaises(ValueError):
             analyzer.calculate_time_weighted_statistics("A", 0)
+
+
+class CommandTests(unittest.TestCase):
+    def test_seeded_headless_run_writes_repeatable_csv_and_png(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            receipt = output / "first.csv"
+            picture = output / "plot.png"
+            with contextlib.redirect_stdout(StringIO()) as summary:
+                main(["--duration", "3", "--seed", "11", "--no-show",
+                      "--csv", str(receipt), "--plot", str(picture)])
+            self.assertIn("Time-weighted population statistics over [0, 3]", summary.getvalue())
+            self.assertTrue(picture.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+            second = output / "second.csv"
+            with contextlib.redirect_stdout(StringIO()):
+                main(["--duration", "3", "--seed", "11", "--no-show", "--csv", str(second)])
+            self.assertEqual(receipt.read_bytes(), second.read_bytes())
+            self.assertEqual(receipt.read_text().splitlines()[:2], ["time,mRNA,Protein", "0.0,0,0"])
 
 
 if __name__ == "__main__":

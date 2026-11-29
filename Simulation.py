@@ -1,5 +1,8 @@
+import argparse
+import csv
 from math import comb, isfinite
 from operator import index
+from pathlib import Path
 import re
 
 import matplotlib.pyplot as plt
@@ -214,20 +217,38 @@ class ActiveDashboard:
             
         print("\n" + "=" * 50)
 
-    def plot_trajectory(self, time_points, history, species_names):
-        plt.figure(figsize=(10, 5))
+    def plot_trajectory(self, time_points, history, species_names, *, duration=None, destination=None, show=True):
+        figure, axes = plt.subplots(figsize=(10, 5))
+        if duration is not None and duration > time_points[-1]:
+            time_points = np.append(time_points, duration)
+            history = np.vstack((history, history[-1]))
         for name in species_names:
             idx = self.parser.species_indices[name]
             data = history[:, idx]
-            plt.step(time_points, data, where="post", label=name)
-        plt.xlabel("Time Steps")
-        plt.ylabel("Molecule Count")
-        plt.title("Stochastic Biochemical Kinetics Simulation")
-        plt.grid(True, linestyle="--", alpha=0.5)
-        plt.legend()
-        plt.show()
+            axes.step(time_points, data, where="post", label=name)
+        axes.set(xlabel="Time", ylabel="Molecule count", title="Stochastic molecule counts")
+        axes.grid(True, linestyle="--", alpha=0.5)
+        axes.legend()
+        if destination is not None:
+            figure.savefig(destination, dpi=150, bbox_inches="tight")
+        if show:
+            plt.show()
+        plt.close(figure)
 
-if __name__ == "__main__":
+def main(argv=None):
+    arguments = argparse.ArgumentParser(description="Simulate the bundled educational reaction network.")
+    arguments.add_argument("--duration", type=float, default=15.0, help="simulation duration (default: 15)")
+    arguments.add_argument("--seed", type=int, help="repeat the same trajectory within the same NumPy version")
+    arguments.add_argument("--csv", type=Path, help="save initial and event molecule counts to this CSV")
+    arguments.add_argument("--plot", type=Path, help="write the trajectory plot to this file")
+    arguments.add_argument("--no-show", action="store_true", help="run without opening a plot window")
+    options = arguments.parse_args(argv)
+    if not isfinite(options.duration) or options.duration <= 0:
+        arguments.error("--duration must be finite and positive")
+    if options.seed is not None and options.seed < 0:
+        arguments.error("--seed must be nonnegative")
+    if options.csv is not None and options.plot is not None and options.csv.resolve() == options.plot.resolve():
+        arguments.error("--csv and --plot must refer to different files")
     parser = ModelParser()
     
     raw_reactions = [
@@ -244,11 +265,24 @@ if __name__ == "__main__":
         "Protein": 0
     }
     
-    engine = GillespieEngine(parser, reactions, initial_populations)
-    t, h = engine.simulate(max_time=15.0)
+    rng = np.random.default_rng(options.seed)
+    engine = GillespieEngine(parser, reactions, initial_populations, rng=rng)
+    t, h = engine.simulate(max_time=options.duration)
     
     analyzer = SimulationAnalyzer(parser, t, h)
     dashboard = ActiveDashboard(parser)
     
-    dashboard.render_summary(analyzer, ["mRNA", "Protein"])
-    dashboard.plot_trajectory(t, h, ["mRNA", "Protein"])
+    dashboard.render_summary(analyzer, ["mRNA", "Protein"], duration=options.duration)
+    if options.csv is not None:
+        with options.csv.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(["time", *parser.species_indices])
+            for time, counts in zip(t, h, strict=True):
+                writer.writerow([time, *counts])
+    if options.plot is not None or not options.no_show:
+        dashboard.plot_trajectory(t, h, ["mRNA", "Protein"], duration=options.duration,
+                                  destination=options.plot, show=not options.no_show)
+
+
+if __name__ == "__main__":
+    main()
