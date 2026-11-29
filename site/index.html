@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Replay six seeded Gillespie trajectories for a simple reversible reaction and compare them with the expected population.">
+  <meta name="theme-color" content="#101920">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>StochSim-Bio · Trajectory replay</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./viewer.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#replay">Skip to replay</a>
+  <header class="shell masthead">
+    <a class="brand" href="./">StochSim-Bio</a>
+    <nav aria-label="Main navigation">
+      <a href="#model">Model</a>
+      <a href="https://github.com/vxxqv/StochSim-Bio">Source on GitHub</a>
+    </nav>
+  </header>
+
+  <main class="shell">
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">Same rates.<br>Different histories.</h1>
+      <p>Replay stochastic switches between states A and B. Change the seed to see how individual paths vary even when the reaction rates stay fixed.</p>
+    </section>
+
+    <section class="workbench" id="replay" tabindex="-1" aria-labelledby="replay-title">
+      <noscript><p class="message">Enable JavaScript to replay an individual trace. You can still <a href="./examples/trajectories.json" download>download the six trajectories</a>.</p></noscript>
+      <p class="message" id="message" role="status" hidden></p>
+      <div class="workspace" id="workspace" hidden>
+        <div class="controls">
+          <h2 id="replay-title">Trajectory replay</h2>
+          <label class="control" for="population">
+            <span>Total molecules</span>
+            <select id="population"></select>
+          </label>
+          <label class="control" for="seed">
+            <span>Random seed</span>
+            <select id="seed"></select>
+          </label>
+          <label class="toggle"><input id="mean-toggle" type="checkbox" checked> Show expected count</label>
+        </div>
+
+        <div class="panels">
+          <figure class="plot">
+            <figcaption class="legend">
+              <span><i aria-hidden="true"></i> Recorded B count</span>
+              <span id="mean-legend"><i class="estimated" aria-hidden="true"></i> Expected B count</span>
+            </figcaption>
+            <div id="chart-wrap">
+              <canvas id="chart" role="img" aria-label="Step plot of the selected trajectory and optional expected population" aria-describedby="plot-description"></canvas>
+            </div>
+            <p class="visually-hidden" id="plot-description">Use the timeline to read the exact population at a selected time. The summary also reports the average count over the full run.</p>
+            <div class="timeline">
+              <button type="button" id="play">Play trace</button>
+              <div class="scrub">
+                <label for="time">Time</label>
+                <input id="time" type="range" min="0" max="16" step="any" value="16" aria-describedby="time-label">
+                <output id="time-label" for="time"></output>
+              </div>
+            </div>
+          </figure>
+
+          <section class="readout" aria-labelledby="readout-title">
+            <h3 id="readout-title">At selected time</h3>
+            <dl class="populations">
+              <div><dt>State A</dt><dd id="state-a"></dd></div>
+              <div><dt>State B</dt><dd id="state-b"></dd></div>
+            </dl>
+            <p id="event-position"></p>
+            <h3 class="overall">Across the full run</h3>
+            <dl class="metrics">
+              <div><dt>Reactions recorded</dt><dd id="events"></dd></div>
+              <div><dt>Mean B count</dt><dd id="mean"></dd></div>
+            </dl>
+            <button class="secondary" type="button" id="download">Download selected CSV</button>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="model" id="model" aria-labelledby="model-title">
+      <div>
+        <h2 id="model-title">The reversible model</h2>
+        <p class="reaction" aria-label="State A and state B are reversible">A <span>⇄</span> B</p>
+      </div>
+      <div>
+        <p>All molecules start in A. The per-molecule switch rates are 0.55 from A to B and 0.35 from B to A per unit of model time. Every event moves one molecule and preserves the total.</p>
+        <p>The dashed line gives the expected B count over repeated runs. The mean in the readout averages the chosen path by time spent in each state, including the interval after its last event.</p>
+        <p id="engine-note"></p>
+        <div class="links">
+          <a href="./examples/trajectories.json" download>Download all six traces</a>
+          <a href="https://github.com/vxxqv/StochSim-Bio/blob/main/docs/browser-replay.md">Reproduce the example with Python</a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer">
+    <span>StochSim-Bio</span><a href="https://github.com/vxxqv/StochSim-Bio/releases">Releases and source archives</a>
+  </footer>
+</body>
+</html>
