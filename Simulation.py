@@ -1,12 +1,17 @@
-import numpy as np
+from math import comb, isfinite
+from operator import index
 import re
+
 import matplotlib.pyplot as plt
+import numpy as np
 
 class Reaction:
     def __init__(self, reactants, products, rate):
         self.reactants = reactants
         self.products = products
-        self.rate = rate
+        self.rate = float(rate)
+        if not isfinite(self.rate) or self.rate < 0:
+            raise ValueError("Reaction rates must be finite and nonnegative.")
 
 class ModelParser:
     def __init__(self):
@@ -22,13 +27,18 @@ class ModelParser:
 
     def parse_equation(self, equation_str, rate):
         parts = equation_str.split("->")
+        if len(parts) != 2:
+            raise ValueError("A reaction equation must contain exactly one '->'.")
         left = parts[0].strip()
         right = parts[1].strip()
         
+        reaction = Reaction({}, {}, rate)
         reactants = self._parse_side(left)
         products = self._parse_side(right)
-        
-        return Reaction(reactants, products, rate)
+
+        reaction.reactants = {self._get_species_index(name): count for name, count in reactants.items()}
+        reaction.products = {self._get_species_index(name): count for name, count in products.items()}
+        return reaction
 
     def _parse_side(self, side_str):
         if not side_str or side_str.lower() == "none":
@@ -43,16 +53,17 @@ class ModelParser:
             count_str, name = match.groups()
             count = int(count_str) if count_str else 1
             name = name.strip()
+            if not name or name.lower() == "none" or count < 1:
+                raise ValueError(f"Invalid reaction term: {token!r}.")
             
-            idx = self._get_species_index(name)
-            counts[idx] = counts.get(idx, 0) + count
+            counts[name] = counts.get(name, 0) + count
             
         return counts
 
     def build_stoichiometry_matrix(self, reactions):
         num_species = len(self.species_indices)
         num_reactions = len(reactions)
-        matrix = np.zeros((num_species, num_reactions))
+        matrix = np.zeros((num_species, num_reactions), dtype=np.int64)
         
         for r_idx, rxn in enumerate(reactions):
             for sp_idx, count in rxn.reactants.items():
@@ -63,36 +74,38 @@ class ModelParser:
         return matrix
 
 class GillespieEngine:
-    def __init__(self, parser, reactions, initial_state):
+    def __init__(self, parser, reactions, initial_state, *, rng=None):
         self.parser = parser
         self.reactions = reactions
         self.stoichiometry = parser.build_stoichiometry_matrix(reactions)
+        self.rng = rng if rng is not None else np.random
         
         self.num_species = len(parser.species_indices)
         self.state = np.zeros(self.num_species, dtype=np.int64)
         for name, val in initial_state.items():
             idx = parser.species_indices[name]
-            self.state[idx] = val
+            count = index(val)
+            if count < 0:
+                raise ValueError("Initial molecule counts must be nonnegative integers.")
+            self.state[idx] = count
 
     def calculate_propensities(self, current_state):
         propensities = np.zeros(len(self.reactions))
         for idx, rxn in enumerate(self.reactions):
+            populations = [(int(current_state[i]), count) for i, count in rxn.reactants.items()]
+            if not rxn.rate or any(population < count for population, count in populations):
+                continue
             a = rxn.rate
-            for sp_idx, count in rxn.reactants.items():
-                X = current_state[sp_idx]
-                if count == 1:
-                    a *= X
-                elif count == 2:
-                    a *= (X * (X - 1)) / 2.0
-                else:
-                    factor = 1.0
-                    for i in range(count):
-                        factor *= (X - i)
-                    a *= factor / np.math.factorial(count)
-            propensities[idx] = max(0.0, a)
+            for population, count in populations:
+                a *= comb(population, count)
+            if not isfinite(a):
+                raise OverflowError("A reaction propensity exceeds floating-point range.")
+            propensities[idx] = a
         return propensities
 
     def simulate(self, max_time):
+        if not isfinite(max_time) or max_time < 0:
+            raise ValueError("Maximum simulation time must be finite and nonnegative.")
         time_points = [0.0]
         state_history = [self.state.copy()]
         
@@ -101,26 +114,29 @@ class GillespieEngine:
         
         while current_time < max_time:
             propensities = self.calculate_propensities(current_state)
-            a_total = np.sum(propensities)
+            cumulative = np.cumsum(propensities)
+            a_total = float(cumulative[-1]) if cumulative.size else 0.0
+            if not isfinite(a_total):
+                raise OverflowError("Combined reaction propensity exceeds floating-point range.")
             
             if a_total <= 0.0:
                 break
                 
-            dt = -np.log(np.random.rand()) / a_total
+            dt = self.rng.exponential() / a_total
+            if current_time + dt <= current_time:
+                raise OverflowError("Simulation time can no longer advance at this reaction rate.")
             if current_time + dt > max_time:
                 break
                 
-            r = np.random.rand() * a_total
-            threshold = 0.0
-            selected_reaction = 0
+            # A zero draw must skip zero-weight reactions.
+            draw = min(self.rng.random() * a_total, np.nextafter(a_total, 0.0))
+            selected_reaction = np.searchsorted(cumulative, draw, side="right")
             
-            for idx, p in enumerate(propensities):
-                threshold += p
-                if r <= threshold:
-                    selected_reaction = idx
-                    break
-            
-            current_state += self.stoichiometry[:, selected_reaction].astype(np.int64)
+            change = self.stoichiometry[:, selected_reaction]
+            increased = change > 0
+            if np.any(current_state[increased] > np.iinfo(np.int64).max - change[increased]):
+                raise OverflowError("A molecule count exceeds the supported integer range.")
+            current_state += change
             current_time += dt
             
             time_points.append(current_time)
