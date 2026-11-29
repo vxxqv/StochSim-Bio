@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from Simulation import GillespieEngine, ModelParser
+from Simulation import GillespieEngine, ModelParser, SimulationAnalyzer
 
 
 class ZeroDraw:
@@ -73,6 +73,27 @@ class EngineTests(unittest.TestCase):
         engine = self.engine([("None -> A", 1)], {"A": np.iinfo(np.int64).max}, rng=ZeroDraw())
         with self.assertRaisesRegex(OverflowError, "molecule count"):
             engine.simulate(2)
+
+
+class SummaryTests(unittest.TestCase):
+    def test_time_weighted_statistics_include_the_final_holding_interval(self):
+        parser = ModelParser()
+        parser.parse_equation("None -> A", 1)
+        analyzer = SimulationAnalyzer(parser, np.array([0, 1, 3]), np.array([[0], [4], [0]]))
+        stats = analyzer.calculate_time_weighted_statistics("A", 5)
+        self.assertAlmostEqual(stats["mean"], 8 / 5)
+        self.assertAlmostEqual(stats["variance"], 96 / 25)
+        self.assertAlmostEqual(stats["fano_factor"], 12 / 5)
+        self.assertAlmostEqual(analyzer.calculate_statistics("A")["mean"], 4 / 3)
+
+    def test_time_weighted_statistics_for_a_constant_path(self):
+        parser = ModelParser()
+        parser.parse_equation("None -> A", 0)
+        analyzer = SimulationAnalyzer(parser, np.array([0]), np.array([[2]]))
+        self.assertEqual(analyzer.calculate_time_weighted_statistics("A", 100),
+                         {"mean": 2, "variance": 0, "fano_factor": 0})
+        with self.assertRaises(ValueError):
+            analyzer.calculate_time_weighted_statistics("A", 0)
 
 
 if __name__ == "__main__":

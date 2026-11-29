@@ -164,6 +164,20 @@ class SimulationAnalyzer:
             "fano_factor": fano_factor
         }
 
+    def calculate_time_weighted_statistics(self, species_name, duration):
+        """Measure populations by their residence times over the stated interval."""
+        times = np.asarray(self.time, dtype=float)
+        if (not isfinite(duration) or duration <= 0 or times.size == 0
+                or times[0] != 0 or times[-1] > duration or not np.all(np.isfinite(times))
+                or np.any(np.diff(times) < 0)):
+            raise ValueError("Provide ordered finite event times in a positive interval starting at zero.")
+        species = self.parser.species_indices[species_name]
+        population = self.history[:, species].astype(float)
+        weights = np.diff(times, append=duration)
+        mean = np.average(population, weights=weights)
+        variance = np.average((population - mean) ** 2, weights=weights)
+        return {"mean": mean, "variance": variance, "fano_factor": variance / mean if mean else 0.0}
+
     def compute_autocorrelation(self, species_name, max_lags=50):
         idx = self.parser.species_indices[species_name]
         data = self.history[:, idx].astype(np.float64)
@@ -181,13 +195,18 @@ class ActiveDashboard:
     def __init__(self, parser):
         self.parser = parser
 
-    def render_summary(self, analyzer, monitored_species):
+    def render_summary(self, analyzer, monitored_species, *, duration=None):
         print("=" * 50)
         print("        Simulation Results       ")
         print("=" * 50)
+        if duration is not None:
+            print(f"Time-weighted population statistics over [0, {duration:g}]")
         
         for name in monitored_species:
-            stats = analyzer.calculate_statistics(name)
+            if duration is None:
+                stats = analyzer.calculate_statistics(name)
+            else:
+                stats = analyzer.calculate_time_weighted_statistics(name, duration)
             print(f"\nSpecies: {name}")
             print(f"  Mean Population:  {stats['mean']:.2f}")
             print(f"  Variance:         {stats['variance']:.2f}")
