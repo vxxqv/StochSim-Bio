@@ -20,6 +20,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Add Cloudflare Web Analytics to the published site
+        uses: vxxqv/vxxqv.github.io/.github/actions/web-analytics@e1ce91c034dd3909d5e3656bfe0088e2a2f9d693
+        with:
+          directory: site
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           name: stochsim-site-${{ github.run_id }}-${{ github.run_attempt }}
